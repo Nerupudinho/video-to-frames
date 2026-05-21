@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video to Frames</title>
+  <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f13;
+      --surface: #1a1a24;
+      --surface2: #22222e;
+      --border: #2e2e3e;
+      --accent: #7c6af7;
+      --danger: #e05555;
+      --text: #e8e8f0;
+      --text-muted: #888899;
+      --success: #4caf7d;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 14px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background: linear-gradient(135deg, #3a2fa0 0%, #1a3a8a 100%);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    header .title-block { flex: 1; min-width: 0; }
+    header h1 { font-size: 17px; font-weight: 700; }
+    header .subtitle { font-size: 11px; color: rgba(255,255,255,0.55); margin-top: 1px; }
+
+    .btn {
+      padding: 7px 14px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      white-space: nowrap;
+      line-height: 1.4;
+    }
+    .btn:hover:not(:disabled) { opacity: 0.82; }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.32; cursor: not-allowed; }
+    .btn-primary  { background: var(--accent); color: #fff; }
+    .btn-secondary{ background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger   { background: var(--danger); color: #fff; }
+    .btn-success  { background: var(--success); color: #fff; }
+    .btn-sm       { padding: 4px 10px; font-size: 12px; }
+
+    main {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Video Panel ─────────────────────────────── */
+    #video-panel {
+      background: var(--surface);
+      border-bottom: 2px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      width: 240px;
+      min-height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      padding: 16px;
+      text-align: center;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    #drop-zone.drag-over { border-color: var(--accent); background: rgba(124,106,247,0.06); color: var(--text); }
+    #drop-zone .dz-icon { font-size: 28px; }
+    #drop-zone .dz-hint { font-size: 11px; margin-top: 2px; }
+
+    #video-wrapper { flex: 1; min-width: 260px; }
+
+    video {
+      width: 100%;
+      max-height: 220px;
+      background: #000;
+      border-radius: 8px;
+      display: block;
+    }
+
+    #capture-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    #status-bar {
+      margin-left: auto;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* ── Frames Panel ────────────────────────────── */
+    #frames-panel {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 24px 32px;
+    }
+
+    #frames-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--bg);
+      padding: 10px 0;
+      margin-top: -10px;
+    }
+    #frames-header h2 { font-size: 14px; font-weight: 600; }
+
+    #frame-count-badge {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2px 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    #empty-state {
+      text-align: center;
+      padding: 40px 24px;
+      color: var(--text-muted);
+    }
+    #empty-state .es-icon { font-size: 36px; margin-bottom: 10px; }
+    #empty-state p { font-size: 13px; }
+
+    #frame-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .frame-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .frame-card.drag-over-card {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(124,106,247,0.25);
+    }
+    .frame-card.is-dragging { opacity: 0.35; }
+
+    .drag-handle {
+      font-size: 18px;
+      color: var(--text-muted);
+      cursor: grab;
+      padding: 4px 0;
+      user-select: none;
+      flex-shrink: 0;
+      line-height: 1;
+    }
+    .drag-handle:active { cursor: grabbing; }
+
+    .frame-thumb {
+      flex-shrink: 0;
+      width: 200px;
+    }
+    .frame-thumb img {
+      width: 100%;
+      border-radius: 6px;
+      display: block;
+      background: #000;
+    }
+
+    .frame-meta { flex: 1; min-width: 0; }
+    .frame-name { font-size: 11px; color: var(--text-muted); margin-bottom: 8px; word-break: break-all; }
+    .frame-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* ── Crop Modal ──────────────────────────────── */
+    #crop-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.88);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+    }
+    #crop-modal.open { display: flex; }
+
+    #crop-box {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 92vw;
+      max-height: 92vh;
+    }
+
+    #crop-topbar { display: flex; align-items: center; gap: 12px; }
+    #crop-topbar h3 { flex: 1; font-size: 15px; }
+    #crop-hint { font-size: 11px; color: var(--text-muted); }
+
+    #crop-canvas-scroll { overflow: auto; max-height: 64vh; }
+
+    #crop-canvas { display: block; cursor: crosshair; }
+
+    #crop-footer { display: flex; gap: 8px; justify-content: flex-end; }
+
+    /* Hidden capture canvas */
+    #capture-canvas { display: none; }
+
+    /* Video panel toggle */
+    #video-panel.hidden { display: none; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>Video to Frames</h1>
+    <div class="subtitle">Capture · Reorder · Crop · Export</div>
+  </div>
+  <button class="btn btn-secondary" id="btn-pick-folder">📁 Pick Output Folder</button>
+  <button class="btn btn-success"   id="btn-save-ppt" disabled>📊 Save PPT</button>
+</header>
+
+<main>
+  <!-- Video Section -->
+  <section id="video-panel">
+    <div id="drop-zone" title="Click or drag a video file here">
+      <div class="dz-icon">🎬</div>
+      <div>Drop video here</div>
+      <div class="dz-hint">or click to browse</div>
+      <input type="file" id="file-input" accept="video/*" style="display:none">
+    </div>
+
+    <div id="video-wrapper" style="display:none">
+      <video id="video" controls></video>
+      <div id="capture-controls">
+        <button class="btn btn-primary"   id="btn-start" disabled>▶ Start Capture</button>
+        <button class="btn btn-secondary" id="btn-stop"  disabled>⏹ Stop</button>
+        <label style="font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:6px">
+          Dedupe
+          <select id="dedupe-sensitivity" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:3px 7px;font-size:12px;cursor:pointer">
+            <option value="0">Off</option>
+            <option value="3">Strict</option>
+            <option value="10" selected>Medium</option>
+            <option value="25">Loose</option>
+          </select>
+        </label>
+        <span id="status-bar">No folder selected</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Frames Section -->
+  <section id="frames-panel">
+    <div id="frames-header">
+      <h2>Frame Sequence</h2>
+      <span id="frame-count-badge">0 frames</span>
+      <button class="btn btn-secondary btn-sm" id="btn-toggle-video" style="margin-left:auto">🎬 Hide Video</button>
+    </div>
+    <div id="empty-state">
+      <div class="es-icon">🖼️</div>
+      <p>Captured frames will appear here in order</p>
+    </div>
+    <div id="frame-list"></div>
+  </section>
+</main>
+
+<!-- Hidden canvas for capture -->
+<canvas id="capture-canvas"></canvas>
+
+<!-- Crop Modal -->
+<div id="crop-modal">
+  <div id="crop-box">
+    <div id="crop-topbar">
+      <h3>✂️ Crop Frame</h3>
+      <button class="btn btn-secondary btn-sm" id="btn-crop-cancel">Cancel</button>
+    </div>
+    <div id="crop-hint">Click and drag on the image to select a crop area, then confirm.</div>
+    <div id="crop-canvas-scroll">
+      <canvas id="crop-canvas"></canvas>
+    </div>
+    <div id="crop-footer">
+      <button class="btn btn-primary" id="btn-crop-confirm" disabled>Confirm Crop</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── State ────────────────────────────────────────────────────────────────────
+const state = {
+  dirHandle: null,
+  frameSeq: 0,
+  capturing: false,
+  captureTimer: null,
+  frames: [],           // [{fileHandle, objectURL, name}]
+  dragSrcIdx: null,
+  prevFrameData: null,  // ImageData of last kept frame (downscaled)
+  skippedCount: 0,
+};
+
+// Small offscreen canvas used only for frame similarity comparison
+const dedupCanvas = document.createElement('canvas');
+dedupCanvas.width  = 64;
+dedupCanvas.height = 64;
+const dedupCtx = dedupCanvas.getContext('2d', { willReadFrequently: true });
+
+// ── DOM ──────────────────────────────────────────────────────────────────────
+const video          = document.getElementById('video');
+const fileInput      = document.getElementById('file-input');
+const dropZone       = document.getElementById('drop-zone');
+const videoWrapper   = document.getElementById('video-wrapper');
+const captureCanvas  = document.getElementById('capture-canvas');
+const captureCtx     = captureCanvas.getContext('2d');
+
+const btnPickFolder  = document.getElementById('btn-pick-folder');
+const btnStart       = document.getElementById('btn-start');
+const btnStop        = document.getElementById('btn-stop');
+const btnSavePpt     = document.getElementById('btn-save-ppt');
+const btnToggleVideo = document.getElementById('btn-toggle-video');
+const videoPanel     = document.getElementById('video-panel');
+const statusBar      = document.getElementById('status-bar');
+
+const frameList      = document.getElementById('frame-list');
+const frameCountBadge= document.getElementById('frame-count-badge');
+const emptyState     = document.getElementById('empty-state');
+
+// ── Video Loading ─────────────────────────────────────────────────────────────
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => loadVideo(e.target.files[0]));
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('video/')) loadVideo(f);
+});
+
+function loadVideo(file) {
+  if (!file) return;
+  video.src = URL.createObjectURL(file);
+  dropZone.style.display = 'none';
+  videoWrapper.style.display = 'block';
+  refreshStartBtn();
+}
+
+video.addEventListener('ended', stopCapture);
+
+// ── Folder Picker ─────────────────────────────────────────────────────────────
+btnPickFolder.addEventListener('click', async () => {
+  try {
+    state.dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    statusBar.textContent = `📂 ${state.dirHandle.name}`;
+    refreshStartBtn();
+  } catch (e) {
+    if (e.name !== 'AbortError') console.error(e);
+  }
+});
+
+function refreshStartBtn() {
+  btnStart.disabled = !(state.dirHandle && video.src);
+}
+
+// ── Capture ───────────────────────────────────────────────────────────────────
+btnStart.addEventListener('click', startCapture);
+btnStop.addEventListener('click', stopCapture);
+
+function startCapture() {
+  if (!state.dirHandle || !video.src) return;
+  state.capturing    = true;
+  state.prevFrameData = null;
+  state.skippedCount  = 0;
+  video.play();
+  btnStart.disabled = true;
+  btnStop.disabled  = false;
+  setTimeout(() => {
+    if (state.capturing) {
+      grabFrame();
+      state.captureTimer = setInterval(grabFrame, 2000);
+    }
+  }, 300);
+}
+
+function stopCapture() {
+  state.capturing = false;
+  clearInterval(state.captureTimer);
+  state.captureTimer = null;
+  video.pause();
+  btnStop.disabled  = true;
+  btnStart.disabled = false;
+}
+
+async function grabFrame() {
+  if (!state.capturing || video.readyState < 2) return;
+
+  captureCanvas.width  = video.videoWidth  || 640;
+  captureCanvas.height = video.videoHeight || 360;
+  captureCtx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+
+  // Dedup check: compare downscaled version against previous kept frame
+  const threshold = parseInt(document.getElementById('dedupe-sensitivity').value, 10);
+  if (threshold > 0) {
+    dedupCtx.drawImage(captureCanvas, 0, 0, 64, 64);
+    const currentData = dedupCtx.getImageData(0, 0, 64, 64);
+    if (state.prevFrameData && frameSimilar(currentData, state.prevFrameData, threshold)) {
+      state.skippedCount++;
+      updateStatus();
+      return; // drop this frame — same as previous
+    }
+    state.prevFrameData = currentData;
+  }
+
+  state.frameSeq++;
+  const name = `frame_${String(state.frameSeq).padStart(3, '0')}.png`;
+  const blob = await new Promise(res => captureCanvas.toBlob(res, 'image/png'));
+  if (!blob) return;
+
+  try {
+    const fh = await state.dirHandle.getFileHandle(name, { create: true });
+    const wr = await fh.createWritable();
+    await wr.write(blob);
+    await wr.close();
+
+    const objURL = URL.createObjectURL(blob);
+    pushFrame({ fileHandle: fh, objectURL: objURL, name });
+    updateStatus();
+    btnSavePpt.disabled = false;
+  } catch (err) {
+    console.error('Failed to save frame:', err);
+  }
+}
+
+// Average per-channel pixel difference across a 64×64 downscaled image
+function frameSimilar(a, b, threshold) {
+  const d1 = a.data, d2 = b.data;
+  let total = 0;
+  for (let i = 0; i < d1.length; i += 4) {
+    total += Math.abs(d1[i]   - d2[i]);
+    total += Math.abs(d1[i+1] - d2[i+1]);
+    total += Math.abs(d1[i+2] - d2[i+2]);
+  }
+  return (total / (64 * 64 * 3)) < threshold;
+}
+
+function updateStatus() {
+  const n = state.frames.length;
+  const s = state.skippedCount;
+  const skippedPart = s > 0 ? `  ·  ${s} skipped` : '';
+  statusBar.textContent = `📂 ${state.dirHandle.name}  ·  ${n} saved${skippedPart}`;
+}
+
+// ── Frame Editor ──────────────────────────────────────────────────────────────
+function pushFrame(frame) {
+  state.frames.push(frame);
+  emptyState.style.display = 'none';
+  // Append a single card rather than re-rendering entire list (performance)
+  appendCard(frame, state.frames.length - 1);
+  syncCountBadge();
+}
+
+function syncCountBadge() {
+  const n = state.frames.length;
+  frameCountBadge.textContent = `${n} frame${n !== 1 ? 's' : ''}`;
+}
+
+function appendCard(frame, index) {
+  const card = makeCard(frame, index);
+  frameList.appendChild(card);
+}
+
+function rebuildList() {
+  frameList.innerHTML = '';
+  state.frames.forEach((f, i) => frameList.appendChild(makeCard(f, i)));
+  syncCountBadge();
+}
+
+function makeCard(frame, index) {
+  const card = document.createElement('div');
+  card.className = 'frame-card';
+  card.dataset.idx = index;
+  card.draggable = true;
+
+  card.innerHTML = `
+    <div class="drag-handle" title="Drag to reorder">⠿</div>
+    <div class="frame-thumb">
+      <img src="${frame.objectURL}" alt="${frame.name}" loading="lazy">
+    </div>
+    <div class="frame-meta">
+      <div class="frame-name">${frame.name}</div>
+      <div class="frame-actions">
+        <button class="btn btn-secondary btn-sm" data-action="crop">✂ Crop</button>
+        <button class="btn btn-danger btn-sm"    data-action="delete">✕ Delete</button>
+      </div>
+    </div>`;
+
+  // Action buttons
+  card.querySelector('[data-action="crop"]').addEventListener('click',   () => openCrop(index));
+  card.querySelector('[data-action="delete"]').addEventListener('click', () => deleteFrame(index));
+
+  // Drag-to-reorder
+  card.addEventListener('dragstart', e => {
+    state.dragSrcIdx = parseInt(card.dataset.idx);
+    card.classList.add('is-dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  card.addEventListener('dragend', () => {
+    card.classList.remove('is-dragging');
+    document.querySelectorAll('.frame-card').forEach(c => c.classList.remove('drag-over-card'));
+  });
+  card.addEventListener('dragover', e => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.frame-card').forEach(c => c.classList.remove('drag-over-card'));
+    card.classList.add('drag-over-card');
+  });
+  card.addEventListener('drop', e => {
+    e.preventDefault();
+    card.classList.remove('drag-over-card');
+    const dest = parseInt(card.dataset.idx);
+    if (state.dragSrcIdx === null || state.dragSrcIdx === dest) return;
+    const [moved] = state.frames.splice(state.dragSrcIdx, 1);
+    state.frames.splice(dest, 0, moved);
+    state.dragSrcIdx = null;
+    rebuildList();
+  });
+
+  return card;
+}
+
+function deleteFrame(index) {
+  // index here is the index baked into the card at creation; after reorder, resolve by dataset
+  // Resolve actual index by finding the card with data-idx matching and cross-referencing state
+  // Simpler: use the card's dataset.idx which was set at makeCard time —
+  // but after rebuildList that stays correct. After appendCard without rebuild, it matches push order.
+  URL.revokeObjectURL(state.frames[index].objectURL);
+  state.frames.splice(index, 1);
+  if (state.frames.length === 0) {
+    emptyState.style.display = '';
+    btnSavePpt.disabled = true;
+  }
+  rebuildList();
+}
+
+// ── Crop ──────────────────────────────────────────────────────────────────────
+const cropModal      = document.getElementById('crop-modal');
+const cropCanvas     = document.getElementById('crop-canvas');
+const cropCtx        = cropCanvas.getContext('2d');
+const btnCropConfirm = document.getElementById('btn-crop-confirm');
+const btnCropCancel  = document.getElementById('btn-crop-cancel');
+
+let crop = {
+  index:    null,
+  img:      null,
+  scaleX:   1,
+  scaleY:   1,
+  startX:   0,
+  startY:   0,
+  rect:     null,   // {x,y,w,h} in display coords
+  dragging: false,
+};
+
+function openCrop(index) {
+  crop.index  = index;
+  crop.rect   = null;
+  crop.dragging = false;
+  btnCropConfirm.disabled = true;
+
+  const img = new Image();
+  img.onload = () => {
+    crop.img = img;
+
+    const maxW = Math.floor(window.innerWidth  * 0.85);
+    const maxH = Math.floor(window.innerHeight * 0.62);
+    const scale = Math.min(1, maxW / img.width, maxH / img.height);
+    const dispW = Math.round(img.width  * scale);
+    const dispH = Math.round(img.height * scale);
+
+    crop.scaleX = img.width  / dispW;
+    crop.scaleY = img.height / dispH;
+
+    cropCanvas.width  = dispW;
+    cropCanvas.height = dispH;
+    cropCtx.drawImage(img, 0, 0, dispW, dispH);
+
+    cropModal.classList.add('open');
+  };
+  img.src = state.frames[index].objectURL;
+}
+
+cropCanvas.addEventListener('mousedown', e => {
+  const r = cropCanvas.getBoundingClientRect();
+  crop.startX   = e.clientX - r.left;
+  crop.startY   = e.clientY - r.top;
+  crop.dragging = true;
+  crop.rect     = null;
+  btnCropConfirm.disabled = true;
+});
+
+cropCanvas.addEventListener('mousemove', e => {
+  if (!crop.dragging) return;
+  const r = cropCanvas.getBoundingClientRect();
+  drawCropOverlay(crop.startX, crop.startY, e.clientX - r.left, e.clientY - r.top);
+});
+
+cropCanvas.addEventListener('mouseup', e => {
+  if (!crop.dragging) return;
+  crop.dragging = false;
+  const r = cropCanvas.getBoundingClientRect();
+  const x2 = e.clientX - r.left;
+  const y2 = e.clientY - r.top;
+  crop.rect = normalizeRect(crop.startX, crop.startY, x2, y2);
+  drawCropOverlay(crop.startX, crop.startY, x2, y2);
+  btnCropConfirm.disabled = (crop.rect.w < 4 || crop.rect.h < 4);
+});
+
+function normalizeRect(x1, y1, x2, y2) {
+  return { x: Math.min(x1,x2), y: Math.min(y1,y2), w: Math.abs(x2-x1), h: Math.abs(y2-y1) };
+}
+
+function drawCropOverlay(x1, y1, x2, y2) {
+  const img  = crop.img;
+  const r    = normalizeRect(x1, y1, x2, y2);
+  const w    = cropCanvas.width;
+  const h    = cropCanvas.height;
+
+  cropCtx.clearRect(0, 0, w, h);
+  cropCtx.drawImage(img, 0, 0, w, h);
+
+  // Dim outside selection
+  cropCtx.fillStyle = 'rgba(0,0,0,0.5)';
+  cropCtx.fillRect(0, 0, w, h);
+
+  // Bright selection window (re-draw that region from image)
+  cropCtx.clearRect(r.x, r.y, r.w, r.h);
+  cropCtx.drawImage(
+    img,
+    r.x * crop.scaleX, r.y * crop.scaleY, r.w * crop.scaleX, r.h * crop.scaleY,
+    r.x, r.y, r.w, r.h
+  );
+
+  // Border
+  cropCtx.strokeStyle = '#7c6af7';
+  cropCtx.lineWidth   = 2;
+  cropCtx.setLineDash([6, 3]);
+  cropCtx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+  cropCtx.setLineDash([]);
+
+  // Corner handles
+  const hs = 6;
+  cropCtx.fillStyle = '#fff';
+  [[r.x, r.y],[r.x+r.w, r.y],[r.x, r.y+r.h],[r.x+r.w, r.y+r.h]].forEach(([cx,cy]) => {
+    cropCtx.fillRect(cx - hs/2, cy - hs/2, hs, hs);
+  });
+}
+
+btnCropConfirm.addEventListener('click', async () => {
+  if (!crop.rect) return;
+  btnCropConfirm.disabled = true;
+
+  const r    = crop.rect;
+  const img  = crop.img;
+  const srcX = Math.round(r.x * crop.scaleX);
+  const srcY = Math.round(r.y * crop.scaleY);
+  const srcW = Math.round(r.w * crop.scaleX);
+  const srcH = Math.round(r.h * crop.scaleY);
+
+  const off    = document.createElement('canvas');
+  off.width    = srcW;
+  off.height   = srcH;
+  off.getContext('2d').drawImage(img, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+
+  const blob   = await new Promise(res => off.toBlob(res, 'image/png'));
+  const frame  = state.frames[crop.index];
+
+  try {
+    const wr = await frame.fileHandle.createWritable();
+    await wr.write(blob);
+    await wr.close();
+  } catch (err) {
+    console.error('Crop save failed:', err);
+    alert('Could not save crop to disk. Check folder permissions.');
+    btnCropConfirm.disabled = false;
+    return;
+  }
+
+  URL.revokeObjectURL(frame.objectURL);
+  frame.objectURL = URL.createObjectURL(blob);
+
+  // Refresh the thumbnail in the list
+  const img_el = frameList.querySelector(`.frame-card[data-idx="${crop.index}"] img`);
+  if (img_el) img_el.src = frame.objectURL;
+
+  cropModal.classList.remove('open');
+});
+
+btnCropCancel.addEventListener('click', () => cropModal.classList.remove('open'));
+
+// Close modal on outside click
+cropModal.addEventListener('click', e => {
+  if (e.target === cropModal) cropModal.classList.remove('open');
+});
+
+// ── Video Toggle ──────────────────────────────────────────────────────────────
+btnToggleVideo.addEventListener('click', () => {
+  const hidden = videoPanel.classList.toggle('hidden');
+  btnToggleVideo.textContent = hidden ? '🎬 Show Video' : '🎬 Hide Video';
+});
+
+// ── Export PPT ────────────────────────────────────────────────────────────────
+btnSavePpt.addEventListener('click', async () => {
+  if (state.frames.length === 0) return;
+  if (!state.dirHandle) { alert('Pick an output folder first.'); return; }
+
+  btnSavePpt.disabled     = true;
+  btnSavePpt.textContent  = '⏳ Building PPT…';
+
+  try {
+    const pptx = new PptxGenJS();
+
+    // Detect aspect ratio from first frame to set slide size
+    const firstFile = await state.frames[0].fileHandle.getFile();
+    const firstBitmap = await createImageBitmap(firstFile);
+    const imgW = firstBitmap.width;
+    const imgH = firstBitmap.height;
+    firstBitmap.close();
+
+    // Use 10" wide, scale height to match aspect ratio (portrait or landscape)
+    const slideW = 10;
+    const slideH = parseFloat(((imgH / imgW) * slideW).toFixed(2));
+    pptx.defineLayout({ name: 'CUSTOM', width: slideW, height: slideH });
+    pptx.layout = 'CUSTOM';
+
+    for (const frame of state.frames) {
+      const file = await frame.fileHandle.getFile();
+      const ab   = await file.arrayBuffer();
+      const b64  = arrayBufferToBase64(ab);
+      const slide = pptx.addSlide();
+      slide.addImage({ data: `image/png;base64,${b64}`, x: 0, y: 0, w: slideW, h: slideH });
+    }
+
+    // Write PPTX as ArrayBuffer and save to the same folder
+    const pptxAb  = await pptx.write({ outputType: 'arraybuffer' });
+    const ts      = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `frames-${ts}.pptx`;
+    const fh      = await state.dirHandle.getFileHandle(filename, { create: true });
+    const wr      = await fh.createWritable();
+    await wr.write(pptxAb);
+    await wr.close();
+
+    statusBar.textContent = `✅ Saved ${filename} to ${state.dirHandle.name}`;
+  } catch (err) {
+    console.error('PPT export failed:', err);
+    alert('PPT export failed. See console for details.');
+  }
+
+  btnSavePpt.disabled    = false;
+  btnSavePpt.textContent = '📊 Save PPT';
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function arrayBufferToBase64(buffer) {
+  const bytes  = new Uint8Array(buffer);
+  const len    = bytes.byteLength;
+  let   binary = '';
+  for (let i = 0; i < len; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
